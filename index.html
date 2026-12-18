@@ -1,0 +1,1089 @@
+```html
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>anniversary_fireworks.py</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Crisp Monospace & Thai-friendly Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: #020308;
+      color: #d4d4d4;
+      font-family: 'IBM Plex Sans Thai', 'JetBrains Mono', sans-serif;
+      touch-action: manipulation;
+    }
+
+    .font-mono-code {
+      font-family: 'JetBrains Mono', 'Courier New', monospace;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      cursor: crosshair;
+    }
+
+    /* VS Code Dark+ Syntax Tokens */
+    .t-kw   { color: #c586c0; }
+    .t-fn   { color: #dcdcaa; }
+    .t-cls  { color: #4ec9b0; }
+    .t-str  { color: #ce9178; }
+    .t-num  { color: #b5cea8; }
+    .t-cmt  { color: #6a9955; }
+    .t-var  { color: #9cdcfe; }
+    .t-op   { color: #d4d4d4; }
+
+    .code-row {
+      display: flex;
+      align-items: baseline;
+      padding: 1px 12px 1px 0;
+      line-height: 1.48;
+      white-space: pre;
+      border-left: 2px solid transparent;
+      transition: background-color 0.14s ease, border-color 0.14s ease;
+    }
+    .code-row.active {
+      background: rgba(86, 156, 214, 0.14);
+      border-left-color: #569cd6;
+    }
+    .code-row.active-burst {
+      background: rgba(244, 114, 182, 0.16);
+      border-left-color: #f472b6;
+    }
+    .code-row.active-text {
+      background: rgba(250, 204, 21, 0.14);
+      border-left-color: #facc15;
+    }
+    .ln {
+      display: inline-block;
+      width: 2.35rem;
+      padding-right: 0.75rem;
+      text-align: right;
+      color: #6e7681;
+      flex-shrink: 0;
+      font-size: 0.7rem;
+    }
+
+    /* Custom subtle scrollbar */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    #codePane::-webkit-scrollbar { width: 5px; height: 5px; }
+    #codePane::-webkit-scrollbar-thumb { background: #30363d; border-radius: 4px; }
+
+    .ctrl-btn {
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+    .ctrl-btn:active {
+      transform: scale(0.95);
+    }
+
+    .vs-input {
+      user-select: text;
+      background: #1e1e1e;
+      border: 1px solid #3c3c3c;
+      color: #f3f4f6;
+    }
+    .vs-input:focus {
+      outline: none;
+      border-color: #f472b6;
+    }
+
+    @keyframes pulseSoft {
+      0%, 100% { opacity: 0.55; }
+      50% { opacity: 1; }
+    }
+    .hint-pulse {
+      animation: pulseSoft 2.4s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="flex flex-col w-full h-[100dvh] bg-[#020308] overflow-hidden">
+
+  <!-- =========================================================
+       TOP: PIXEL FIREWORKS SKY (~58% default / 100% fullscreen)
+       ========================================================= -->
+  <section id="skySection" class="relative w-full h-[58%] shrink-0 bg-[#020308] overflow-hidden transition-all duration-300">
+    <canvas id="skyCanvas"></canvas>
+
+    <!-- Minimal empty-sky hint (disappears on first tap) -->
+    <div id="skyHint" class="pointer-events-none fixed sm:absolute inset-x-0 top-[36%] z-10 flex flex-col items-center justify-center px-4 text-center transition-opacity duration-500">
+      <div class="hint-pulse rounded-full border border-white/15 bg-[#020308]/60 px-4 py-1.5 text-xs sm:text-sm text-pink-100/90 backdrop-blur-[1px]">
+        แตะท้องฟ้าเพื่อจุดพลุ
+      </div>
+    </div>
+
+    <!-- Floating restore button visible only when fullscreen hides code panel -->
+    <button id="exitFullBtn" type="button"
+      class="hidden fixed bottom-3 right-3 z-30 rounded-lg border border-white/20 bg-[#1e1e1e]/85 px-3 py-1.5 text-xs font-medium text-gray-100 shadow-lg backdrop-blur-sm hover:border-pink-400">
+      แสดงโค้ด
+    </button>
+  </section>
+
+  <!-- =========================================================
+       BOTTOM: VS CODE DARK EDITOR PANEL (~42% height)
+       ========================================================= -->
+  <section id="editorSection" class="flex flex-col w-full h-[42%] bg-[#1e1e1e] border-t border-[#2d2d2d] transition-all duration-300">
+
+    <!-- Compact Thai Control Bar -->
+    <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar border-b border-[#2b2b2b] bg-[#252526] px-2.5 py-2 shrink-0">
+      <!-- Shape selectors -->
+      <div class="flex items-center gap-1 shrink-0 rounded-lg bg-[#1b1b1c] p-0.5 border border-[#323234]">
+        <button type="button" data-shape="random" class="shape-btn ctrl-btn rounded-md px-2.5 py-1 text-[11px] font-medium bg-pink-500/20 text-pink-200 border border-pink-400/40">คละ</button>
+        <button type="button" data-shape="heart" class="shape-btn ctrl-btn rounded-md px-2.5 py-1 text-[11px] font-medium text-gray-300 border border-transparent hover:bg-white/5">หัวใจ</button>
+        <button type="button" data-shape="chrysanthemum" class="shape-btn ctrl-btn rounded-md px-2.5 py-1 text-[11px] font-medium text-gray-300 border border-transparent hover:bg-white/5">พลุกลม</button>
+        <button type="button" data-shape="flower" class="shape-btn ctrl-btn rounded-md px-2.5 py-1 text-[11px] font-medium text-gray-300 border border-transparent hover:bg-white/5">ดอกไม้</button>
+        <button type="button" data-shape="text" class="shape-btn ctrl-btn rounded-md px-2.5 py-1 text-[11px] font-medium text-gray-300 border border-transparent hover:bg-white/5">ข้อความ</button>
+      </div>
+
+      <div class="h-4 w-px bg-[#3c3c3c] shrink-0 mx-0.5"></div>
+
+      <!-- Actions -->
+      <button id="fireTextBtn" type="button" class="ctrl-btn shrink-0 rounded-md border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-medium text-amber-200 hover:bg-amber-500/25">
+        ยิงข้อความ
+      </button>
+      <button id="salvoBtn" type="button" class="ctrl-btn shrink-0 rounded-md border border-pink-400/40 bg-pink-500/15 px-2.5 py-1 text-[11px] font-medium text-pink-200 hover:bg-pink-500/25">
+        ยิงรัว
+      </button>
+      <button id="autoBtn" type="button" class="ctrl-btn shrink-0 rounded-md border border-[#3c3c3c] bg-[#2d2d30] px-2.5 py-1 text-[11px] font-medium text-gray-300 hover:bg-[#38383d]">
+        ออโต้: ปิด
+      </button>
+      <button id="editTextBtn" type="button" class="ctrl-btn shrink-0 rounded-md border border-[#3c3c3c] bg-[#2d2d30] px-2.5 py-1 text-[11px] font-medium text-sky-200 hover:bg-[#38383d]">
+        แก้ข้อความ
+      </button>
+      <button id="soundBtn" type="button" class="ctrl-btn shrink-0 rounded-md border border-[#3c3c3c] bg-[#2d2d30] px-2.5 py-1 text-[11px] font-medium text-gray-300 hover:bg-[#38383d]">
+        เสียง: ปิด
+      </button>
+      <button id="fullBtn" type="button" class="ctrl-btn shrink-0 rounded-md border border-[#3c3c3c] bg-[#2d2d30] px-2.5 py-1 text-[11px] font-medium text-emerald-200 hover:bg-[#38383d]">
+        เต็มจอ
+      </button>
+    </div>
+
+    <!-- VS Code Tab Bar -->
+    <div class="flex items-center justify-between bg-[#1b1b1c] border-b border-[#2b2b2b] px-2.5 py-1 text-[11px] shrink-0">
+      <div class="flex items-center gap-2 font-mono-code">
+        <span class="flex items-center gap-1.5 rounded-t bg-[#1e1e1e] px-2.5 py-0.5 text-gray-200 border-t border-pink-400/70">
+          <span class="inline-block h-2 w-2 rounded-full bg-yellow-400/90"></span>
+          anniversary_fireworks.py
+        </span>
+      </div>
+      <div id="statusBadge" class="font-mono-code text-[10px] text-gray-400 truncate max-w-[45%]">
+        mode: manual
+      </div>
+    </div>
+
+    <!-- Scrollable Python Code Pane -->
+    <div id="codePane" class="flex-1 overflow-y-auto overflow-x-auto py-2 font-mono-code text-[10.5px] sm:text-[11.5px]">
+      <div id="codeLines" class="min-w-max"></div>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       EDIT TEXT MODAL (Compact, Dark VS Code Style)
+       ========================================================= -->
+  <div id="editModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4 backdrop-blur-[2px]">
+    <div class="w-full max-w-sm rounded-xl border border-[#3c3c3c] bg-[#252526] p-4 shadow-2xl">
+      <div class="mb-3 flex items-center justify-between border-b border-[#343436] pb-2">
+        <span class="text-sm font-semibold text-pink-200">แก้ข้อความพลุวันครบรอบ</span>
+        <button id="closeModalBtn" type="button" class="rounded px-2 py-0.5 text-xs text-gray-400 hover:bg-white/10 hover:text-white">ปิด</button>
+      </div>
+
+      <div class="space-y-3">
+        <div>
+          <label for="mainTextInput" class="mb-1 block text-xs text-gray-300">ข้อความหลัก (บรรทัดที่ 1)</label>
+          <input id="mainTextInput" type="text" maxlength="24" placeholder="HAPPY ANNIVERSARY"
+            class="vs-input w-full rounded-lg px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label for="subTextInput" class="mb-1 block text-xs text-gray-300">ข้อความรอง (บรรทัดที่ 2 — ไม่ใส่ก็ได้)</label>
+          <input id="subTextInput" type="text" maxlength="28" placeholder="LOVE U"
+            class="vs-input w-full rounded-lg px-3 py-2 text-sm" />
+        </div>
+        <p class="text-[11px] leading-relaxed text-gray-400">
+          รองรับทั้งภาษาไทยและอังกฤษ แนะนำข้อความสั้น ๆ เพื่อให้อ่านง่ายและคมชัดบนหน้าจอมือถือ
+        </p>
+      </div>
+
+      <div class="mt-4 flex gap-2">
+        <button id="resetTextBtn" type="button"
+          class="flex-1 rounded-lg border border-[#3c3c3c] bg-[#2d2d30] py-2 text-xs font-medium text-gray-300 hover:bg-[#38383d]">
+          ค่าเริ่มต้น
+        </button>
+        <button id="saveAndFireBtn" type="button"
+          class="flex-[1.5] rounded-lg border border-pink-400/50 bg-pink-500/20 py-2 text-xs font-semibold text-pink-100 hover:bg-pink-500/30">
+          บันทึก &amp; ยิงเลย
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // ============================================================
+      // 1. STATE & CONFIG (DEFAULT: MANUAL MODE, AUTO = OFF)
+      // ============================================================
+      const STORAGE_KEY = 'anniv_vscode_fw_v3';
+      const DEFAULT_CFG = {
+        mainText: 'HAPPY ANNIVERSARY',
+        subText: 'LOVE U',
+        soundOn: false
+      };
+
+      const PALETTES = [
+        ['#f9a8d4', '#f472b6', '#fde68a', '#ffffff'], // pastel pink + gold
+        ['#fda4af', '#fb7185', '#fef08a', '#f8fafc'], // rose gold
+        ['#fde047', '#fdba74', '#f9a8d4', '#ffffff'], // champagne peach
+        ['#d8b4fe', '#f9a8d4', '#bae6fd', '#ffffff'], // lavender pastel
+        ['#67e8f9', '#f472b6', '#fde68a', '#ffffff']  // retro vibrant
+      ];
+
+      let cfg = loadCfg();
+      let selectedShape = 'random'; // random | heart | chrysanthemum | flower | text
+      let autoEnabled = false;      // MANUAL BY DEFAULT
+      let isFullscreen = false;
+      let hasTapped = false;
+      let audioCtx = null;
+
+      // DOM refs
+      const skySection = document.getElementById('skySection');
+      const editorSection = document.getElementById('editorSection');
+      const canvas = document.getElementById('skyCanvas');
+      const ctx = canvas.getContext('2d');
+      const skyHint = document.getElementById('skyHint');
+      const exitFullBtn = document.getElementById('exitFullBtn');
+
+      const shapeBtns = document.querySelectorAll('.shape-btn');
+      const fireTextBtn = document.getElementById('fireTextBtn');
+      const salvoBtn = document.getElementById('salvoBtn');
+      const autoBtn = document.getElementById('autoBtn');
+      const editTextBtn = document.getElementById('editTextBtn');
+      const soundBtn = document.getElementById('soundBtn');
+      const fullBtn = document.getElementById('fullBtn');
+      const statusBadge = document.getElementById('statusBadge');
+
+      const codePane = document.getElementById('codePane');
+      const codeLinesEl = document.getElementById('codeLines');
+
+      const editModal = document.getElementById('editModal');
+      const closeModalBtn = document.getElementById('closeModalBtn');
+      const mainTextInput = document.getElementById('mainTextInput');
+      const subTextInput = document.getElementById('subTextInput');
+      const resetTextBtn = document.getElementById('resetTextBtn');
+      const saveAndFireBtn = document.getElementById('saveAndFireBtn');
+
+      function loadCfg() {
+        try {
+          const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY));
+          if (parsed && typeof parsed === 'object') {
+            return {
+              mainText: typeof parsed.mainText === 'string' && parsed.mainText.trim() ? parsed.mainText : DEFAULT_CFG.mainText,
+              subText: typeof parsed.subText === 'string' ? parsed.subText : DEFAULT_CFG.subText,
+              soundOn: Boolean(parsed.soundOn)
+            };
+          }
+        } catch (e) {}
+        return { ...DEFAULT_CFG };
+      }
+
+      function saveCfg() {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg)); } catch (e) {}
+      }
+
+      function updateSoundUI() {
+        soundBtn.textContent = cfg.soundOn ? 'เสียง: เปิด' : 'เสียง: ปิด';
+        soundBtn.classList.toggle('border-amber-400/45', cfg.soundOn);
+        soundBtn.classList.toggle('text-amber-200', cfg.soundOn);
+      }
+
+      function updateAutoUI() {
+        autoBtn.textContent = autoEnabled ? 'ออโต้: เปิด' : 'ออโต้: ปิด';
+        autoBtn.classList.toggle('border-emerald-400/50', autoEnabled);
+        autoBtn.classList.toggle('bg-emerald-500/15', autoEnabled);
+        autoBtn.classList.toggle('text-emerald-200', autoEnabled);
+      }
+
+      function setShape(shape) {
+        selectedShape = shape;
+        shapeBtns.forEach(btn => {
+          const active = btn.dataset.shape === shape;
+          btn.classList.toggle('bg-pink-500/20', active);
+          btn.classList.toggle('text-pink-200', active);
+          btn.classList.toggle('border-pink-400/40', active);
+          btn.classList.toggle('text-gray-300', !active);
+          btn.classList.toggle('border-transparent', !active);
+        });
+      }
+
+      function hideHint() {
+        if (!hasTapped) {
+          hasTapped = true;
+          skyHint.style.opacity = '0';
+        }
+      }
+
+      // ============================================================
+      // 2. 8-BIT WEB AUDIO SYNTHESIZER
+      // ============================================================
+      function ensureAudio() {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+      }
+
+      function playLaunchSound() {
+        if (!cfg.soundOn || !audioCtx || audioCtx.state !== 'running') return;
+        try {
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(190, now);
+          osc.frequency.exponentialRampToValueAtTime(520, now + 0.16);
+          const g = audioCtx.createGain();
+          g.gain.setValueAtTime(0.015, now);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+          osc.connect(g);
+          g.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.19);
+        } catch (e) {}
+      }
+
+      function playBurstSound(isText = false) {
+        if (!cfg.soundOn || !audioCtx || audioCtx.state !== 'running') return;
+        try {
+          const now = audioCtx.currentTime;
+          const dur = isText ? 0.34 : 0.2;
+          const len = Math.floor(audioCtx.sampleRate * dur);
+          const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+          const data = buf.getChannelData(0);
+          for (let i = 0; i < len; i++) {
+            data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.24));
+          }
+          const src = audioCtx.createBufferSource();
+          src.buffer = buf;
+
+          const filt = audioCtx.createBiquadFilter();
+          filt.type = 'lowpass';
+          filt.frequency.setValueAtTime(isText ? 1600 : 1050, now);
+          filt.frequency.exponentialRampToValueAtTime(160, now + dur);
+
+          const gain = audioCtx.createGain();
+          gain.gain.setValueAtTime(isText ? 0.065 : 0.04, now);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+          src.connect(filt);
+          filt.connect(gain);
+          gain.connect(audioCtx.destination);
+          src.start(now);
+
+          if (isText) {
+            [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+              const osc = audioCtx.createOscillator();
+              osc.type = 'square';
+              osc.frequency.setValueAtTime(freq, now + idx * 0.055);
+              const g2 = audioCtx.createGain();
+              g2.gain.setValueAtTime(0.012, now + idx * 0.055);
+              g2.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.055 + 0.18);
+              osc.connect(g2);
+              g2.connect(audioCtx.destination);
+              osc.start(now + idx * 0.055);
+              osc.stop(now + idx * 0.055 + 0.2);
+            });
+          }
+        } catch (e) {}
+      }
+
+      // ============================================================
+      // 3. VS CODE PYTHON PANEL & LIFECYCLE HIGHLIGHTING
+      // ============================================================
+      const CODE_LINES = [
+        { n: 1,  tag: 'idle_manual',   h: `<span class="t-kw">from</span> <span class="t-var">math</span> <span class="t-kw">import</span> <span class="t-fn">sin</span>, <span class="t-fn">cos</span>, <span class="t-var">pi</span>` },
+        { n: 2,  tag: 'idle_manual',   h: `<span class="t-kw">import</span> <span class="t-var">pixel_sky</span> <span class="t-kw">as</span> <span class="t-var">sky</span>` },
+        { n: 3,  tag: 'idle_manual',   h: `<span class="t-cmt"># Manual mode: tap sky to launch</span>` },
+        { n: 4,  tag: 'idle_manual',   h: `<span class="t-var">AUTO_FIRE</span> <span class="t-op">=</span> <span class="t-kw">False</span>` },
+        { n: 5,  tag: 'idle_manual',   h: `` },
+        { n: 6,  tag: 'ascent',        h: `<span class="t-kw">def</span> <span class="t-fn">ascent</span>(<span class="t-var">target_x</span>, <span class="t-var">target_y</span>):` },
+        { n: 7,  tag: 'ascent',        h: `    <span class="t-var">fuse</span> <span class="t-op">=</span> <span class="t-str">"|:.::+*"</span>` },
+        { n: 8,  tag: 'ascent',        h: `    <span class="t-kw">return</span> <span class="t-cls">Rocket</span>(<span class="t-var">target_x</span>, <span class="t-var">target_y</span>, <span class="t-var">fuse</span>)` },
+        { n: 9,  tag: 'flash',         h: `<span class="t-kw">def</span> <span class="t-fn">flash</span>(<span class="t-var">cx</span>, <span class="t-var">cy</span>): <span class="t-var">sky</span>.<span class="t-fn">spark</span>(<span class="t-var">cx</span>, <span class="t-var">cy</span>, <span class="t-num">1.0</span>)` },
+        { n: 10, tag: 'idle_manual',   h: `` },
+        { n: 11, tag: 'heart_burst',   h: `<span class="t-kw">def</span> <span class="t-fn">heart_burst</span>(<span class="t-var">cx</span>, <span class="t-var">cy</span>, <span class="t-var">t</span>):` },
+        { n: 12, tag: 'heart_burst',   h: `    <span class="t-var">x</span> <span class="t-op">=</span> <span class="t-num">16</span> <span class="t-op">*</span> <span class="t-fn">sin</span>(<span class="t-var">t</span>)<span class="t-op">**</span><span class="t-num">3</span>` },
+        { n: 13, tag: 'heart_burst',   h: `    <span class="t-var">y</span> <span class="t-op">=</span> <span class="t-op">-</span>(<span class="t-num">13</span><span class="t-op">*</span><span class="t-fn">cos</span>(<span class="t-var">t</span>) <span class="t-op">-</span> <span class="t-num">5</span><span class="t-op">*</span><span class="t-fn">cos</span>(<span class="t-num">2</span><span class="t-op">*</span><span class="t-var">t</span>))` },
+        { n: 14, tag: 'chrysanthemum', h: `<span class="t-kw">def</span> <span class="t-fn">chrysanthemum</span>(<span class="t-var">cx</span>, <span class="t-var">cy</span>, <span class="t-var">rings</span><span class="t-op">=</span><span class="t-num">4</span>):` },
+        { n: 15, tag: 'chrysanthemum', h: `    <span class="t-kw">for</span> <span class="t-var">r</span> <span class="t-kw">in</span> <span class="t-fn">range</span>(<span class="t-var">rings</span>): <span class="t-var">sky</span>.<span class="t-fn">ring</span>(<span class="t-var">cx</span>, <span class="t-var">cy</span>, <span class="t-var">r</span>)` },
+        { n: 16, tag: 'daisy_flower',  h: `<span class="t-kw">def</span> <span class="t-fn">daisy_flower</span>(<span class="t-var">cx</span>, <span class="t-var">cy</span>, <span class="t-var">petals</span><span class="t-op">=</span><span class="t-num">8</span>):` },
+        { n: 17, tag: 'daisy_flower',  h: `    <span class="t-var">k</span> <span class="t-op">=</span> <span class="t-num">0.65</span> <span class="t-op">+</span> <span class="t-num">0.45</span> <span class="t-op">*</span> <span class="t-fn">abs</span>(<span class="t-fn">cos</span>(<span class="t-var">a</span> <span class="t-op">*</span> <span class="t-num">4</span>))` },
+        { n: 18, tag: 'text_burst',    h: `<span class="t-kw">def</span> <span class="t-fn">text_burst</span>(<span class="t-var">cx</span>, <span class="t-var">cy</span>, <span class="t-var">msg</span>):` },
+        { n: 19, tag: 'text_burst',    h: `    <span class="t-var">pts</span> <span class="t-op">=</span> <span class="t-var">sky</span>.<span class="t-fn">sample_glyphs</span>(<span class="t-var">msg</span>, <span class="t-var">step</span><span class="t-op">=</span><span class="t-num">2</span>)` },
+        { n: 20, tag: 'text_burst',    h: `    <span class="t-var">sky</span>.<span class="t-fn">ease_and_hold</span>(<span class="t-var">pts</span>, <span class="t-var">sec</span><span class="t-op">=</span><span class="t-num">3.0</span>)` }
+      ];
+
+      codeLinesEl.innerHTML = CODE_LINES.map(row =>
+        `<div class="code-row" data-tag="${row.tag}"><span class="ln">${row.n}</span><span>${row.h}</span></div>`
+      ).join('');
+
+      let activeTag = '';
+      function highlightTag(tag, label = null) {
+        if (label) statusBadge.textContent = label;
+        if (tag === activeTag) return;
+        activeTag = tag;
+        const rows = codeLinesEl.querySelectorAll('.code-row');
+        let first = null;
+        rows.forEach(r => {
+          r.classList.remove('active', 'active-burst', 'active-text');
+          if (r.dataset.tag === tag) {
+            if (tag === 'text_burst') r.classList.add('active-text');
+            else if (tag === 'heart_burst' || tag === 'daisy_flower' || tag === 'chrysanthemum' || tag === 'flash') {
+              r.classList.add('active-burst');
+            } else {
+              r.classList.add('active');
+            }
+            if (!first) first = r;
+          }
+        });
+        if (first && !isFullscreen) {
+          const targetTop = first.offsetTop - codePane.clientHeight * 0.3;
+          codePane.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
+        }
+      }
+
+      // ============================================================
+      // 4. PIXEL-ART CANVAS & BACKGROUND SCENE
+      // ============================================================
+      const PIXEL_SCALE = 2;
+      let VW = 0, VH = 0, horizonY = 0;
+      let stars = [], cityDots = [], bridgeDots = [];
+
+      function initScene() {
+        const rect = skySection.getBoundingClientRect();
+        VW = Math.max(120, Math.floor(rect.width / PIXEL_SCALE));
+        VH = Math.max(90, Math.floor(rect.height / PIXEL_SCALE));
+        canvas.width = VW;
+        canvas.height = VH;
+        ctx.imageSmoothingEnabled = false;
+
+        horizonY = Math.floor(VH * 0.80);
+
+        // Twinkling 1px stars
+        stars = [];
+        const sc = Math.min(130, Math.floor((VW * VH) / 300));
+        for (let i = 0; i < sc; i++) {
+          stars.push({
+            x: Math.floor(Math.random() * VW),
+            y: Math.floor(Math.random() * (horizonY * 0.88)),
+            p: Math.random() * Math.PI * 2,
+            s: 0.02 + Math.random() * 0.035,
+            c: Math.random() > 0.72 ? '#f9a8d4' : (Math.random() > 0.5 ? '#bae6fd' : '#f8fafc')
+          });
+        }
+
+        // Dot-matrix city skyline
+        cityDots = [];
+        const cColors = ['#fde047', '#fed7aa', '#f9a8d4', '#bae6fd', '#e2e8f0'];
+        let x = 1;
+        while (x < VW - 2) {
+          const bw = 6 + Math.floor(Math.random() * 14);
+          const bh = 6 + Math.floor(Math.random() * Math.min(28, Math.floor(VH * 0.17)));
+          for (let py = horizonY - bh; py < horizonY - 1; py += 2) {
+            for (let px = x; px < x + bw - 1; px += 2) {
+              if (px < VW && Math.random() < 0.36) {
+                cityDots.push({
+                  x: px, y: py,
+                  c: cColors[Math.floor(Math.random() * cColors.length)],
+                  a: 0.35 + Math.random() * 0.55
+                });
+              }
+            }
+          }
+          x += bw + 1 + Math.floor(Math.random() * 3);
+        }
+
+        // Minimalist pixel suspension bridge
+        bridgeDots = [];
+        const t1 = Math.floor(VW * 0.22);
+        const t2 = Math.floor(VW * 0.78);
+        const deckY = horizonY - Math.max(7, Math.floor(VH * 0.055));
+        const topY = horizonY - Math.max(24, Math.floor(VH * 0.18));
+
+        [t1, t2].forEach(tx => {
+          for (let y = topY; y <= horizonY; y++) {
+            bridgeDots.push({ x: tx - 1, y, c: '#64748b' });
+            bridgeDots.push({ x: tx + 1, y, c: '#64748b' });
+            if (y % 3 === 0) bridgeDots.push({ x: tx, y, c: '#fde68a' });
+          }
+        });
+
+        for (let px = 0; px < VW; px++) {
+          if (px % 2 === 0) bridgeDots.push({ x: px, y: deckY, c: px % 6 === 0 ? '#fde047' : '#475569' });
+          let cy = deckY;
+          if (px < t1) {
+            cy = Math.floor(deckY - (deckY - topY) * Math.pow(px / t1, 1.8));
+          } else if (px <= t2) {
+            const p = (px - t1) / (t2 - t1);
+            cy = Math.floor(topY + (deckY - topY - 2) * Math.sin(p * Math.PI) * 0.92);
+          } else {
+            cy = Math.floor(deckY - (deckY - topY) * Math.pow((VW - px) / (VW - t2), 1.8));
+          }
+          if (px % 2 === 0) bridgeDots.push({ x: px, y: cy, c: px % 4 === 0 ? '#93c5fd' : '#334155' });
+        }
+      }
+
+      // ============================================================
+      // 5. TEXT GLYPH SAMPLER (OFFSCREEN CANVAS FOR THAI + ENGLISH)
+      // ============================================================
+      function sampleTextPixels(mainText, subText) {
+        const off = document.createElement('canvas');
+        const octx = off.getContext('2d');
+
+        // Size offscreen canvas proportionally to virtual grid width
+        const maxW = Math.max(120, VW - 18);
+        const maxH = Math.max(54, Math.floor(horizonY * 0.56));
+        off.width = maxW;
+        off.height = maxH;
+
+        const cleanMain = (mainText || '').trim();
+        const cleanSub = (subText || '').trim();
+        const hasSub = cleanSub.length > 0;
+
+        octx.clearRect(0, 0, maxW, maxH);
+        octx.fillStyle = '#ffffff';
+        octx.textAlign = 'center';
+        octx.textBaseline = 'middle';
+
+        // Dynamically fit main text
+        let mainSize = hasSub ? Math.floor(maxH * 0.42) : Math.floor(maxH * 0.52);
+        mainSize = Math.max(11, Math.min(26, mainSize));
+        while (mainSize > 9) {
+          octx.font = `700 ${mainSize}px 'IBM Plex Sans Thai', 'JetBrains Mono', sans-serif`;
+          if (octx.measureText(cleanMain).width <= maxW * 0.92) break;
+          mainSize--;
+        }
+
+        const mainY = hasSub ? Math.floor(maxH * 0.36) : Math.floor(maxH * 0.5);
+        octx.font = `700 ${mainSize}px 'IBM Plex Sans Thai', 'JetBrains Mono', sans-serif`;
+        octx.fillText(cleanMain, maxW / 2, mainY);
+
+        if (hasSub) {
+          let subSize = Math.max(9, Math.min(18, Math.floor(mainSize * 0.72)));
+          while (subSize > 8) {
+            octx.font = `600 ${subSize}px 'IBM Plex Sans Thai', 'JetBrains Mono', sans-serif`;
+            if (octx.measureText(cleanSub).width <= maxW * 0.9) break;
+            subSize--;
+          }
+          octx.font = `600 ${subSize}px 'IBM Plex Sans Thai', 'JetBrains Mono', sans-serif`;
+          octx.fillText(cleanSub, maxW / 2, Math.floor(maxH * 0.73));
+        }
+
+        const img = octx.getImageData(0, 0, maxW, maxH).data;
+        const pts = [];
+        // Keep particle count crisp and readable
+        const step = (maxW * maxH > 18000) ? 2 : 1;
+        for (let y = 0; y < maxH; y += step) {
+          for (let x = 0; x < maxW; x += step) {
+            const alpha = img[(y * maxW + x) * 4 + 3];
+            if (alpha > 110) {
+              pts.push({
+                dx: x - maxW / 2,
+                dy: y - maxH / 2,
+                isSub: hasSub && y > maxH * 0.54
+              });
+            }
+          }
+        }
+        return pts;
+      }
+
+      // ============================================================
+      // 6. FIREWORKS ENGINE (ROCKETS, SPARKS & TEXT PARTICLES)
+      // ============================================================
+      const rockets = [];
+      const sparks = [];
+      const textParticles = [];
+      const flashes = [];
+      const FUSE = ['|', ':', '.', '*', '+'];
+      let frame = 0;
+      let autoTimer = 70;
+
+      function pickShape() {
+        if (selectedShape === 'random') {
+          const pool = ['chrysanthemum', 'heart', 'flower', 'chrysanthemum'];
+          return pool[Math.floor(Math.random() * pool.length)];
+        }
+        return selectedShape;
+      }
+
+      function launch(vx, vy, forcedShape = null, isBig = false) {
+        const shape = forcedShape || pickShape();
+        const isText = shape === 'text';
+
+        // Center text rockets cleanly in upper sky so text never clips off-screen
+        const tx = isText ? Math.floor(VW * 0.5) : Math.max(14, Math.min(VW - 14, Math.floor(vx)));
+        const ty = isText
+          ? Math.max(28, Math.floor(horizonY * 0.42))
+          : Math.max(12, Math.min(Math.floor(horizonY * 0.72), Math.floor(vy)));
+
+        const sx = tx + (isText ? 0 : Math.floor((Math.random() - 0.5) * 14));
+        const sy = horizonY - 1;
+        const dist = Math.max(14, sy - ty);
+        const speedY = Math.sqrt(dist * 0.09) + 0.6;
+        const steps = Math.max(14, dist / speedY);
+
+        rockets.push({
+          x: sx, y: sy,
+          vx: (tx - sx) / steps,
+          vy: -speedY,
+          ty,
+          shape,
+          palette: PALETTES[Math.floor(Math.random() * PALETTES.length)],
+          isBig,
+          trail: []
+        });
+
+        playLaunchSound();
+        highlightTag('ascent', `ascent(${tx}, ${ty})`);
+      }
+
+      function explode(x, y, shape, pal, isBig) {
+        flashes.push({ x, y, r: 2, a: 1 });
+        playBurstSound(shape === 'text');
+
+        if (shape === 'text') {
+          highlightTag('text_burst', `text_burst("${cfg.mainText}")`);
+          const pts = sampleTextPixels(cfg.mainText, cfg.subText);
+          // Clear previous fading text so new text reads clearly
+          for (const tp of textParticles) {
+            tp.hold = Math.min(tp.hold, 12);
+          }
+          for (let i = 0; i < pts.length; i++) {
+            const p = pts[i];
+            const tx = x + p.dx;
+            const ty = y + p.dy;
+            const angle = Math.atan2(p.dy, p.dx);
+            const burstSpeed = 0.8 + Math.random() * 1.4;
+            textParticles.push({
+              x, y,
+              vx: Math.cos(angle) * burstSpeed,
+              vy: Math.sin(angle) * burstSpeed,
+              tx, ty,
+              phase: 'ease', // 'ease' -> 'hold' -> 'fall'
+              hold: 175 + Math.floor(Math.random() * 25), // ~3 seconds at 60fps
+              life: 1,
+              decay: 0.011 + Math.random() * 0.008,
+              c: p.isSub
+                ? (Math.random() > 0.35 ? '#fde68a' : '#f9a8d4')
+                : (Math.random() > 0.25 ? '#f9a8d4' : '#ffffff'),
+              twinkle: Math.random() * Math.PI * 2
+            });
+          }
+          return;
+        }
+
+        const sc = isBig ? 1.25 : 0.96;
+
+        if (shape === 'heart') {
+          highlightTag('heart_burst', `heart_burst(${Math.floor(x)}, ${Math.floor(y)})`);
+          const n = isBig ? 60 : 44;
+          for (let i = 0; i < n; i++) {
+            const t = (i / n) * Math.PI * 2;
+            const hx = 16 * Math.pow(Math.sin(t), 3);
+            const hy = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+            sparks.push({
+              x, y,
+              vx: hx * 0.072 * sc,
+              vy: hy * 0.072 * sc,
+              c: pal[i % pal.length],
+              life: 1,
+              decay: 0.009 + Math.random() * 0.006,
+              g: 0.012,
+              d: 0.968
+            });
+          }
+        } else if (shape === 'flower') {
+          highlightTag('daisy_flower', `daisy_flower(${Math.floor(x)}, ${Math.floor(y)})`);
+          for (let i = 0; i < 16; i++) {
+            const a = (i / 16) * Math.PI * 2;
+            sparks.push({
+              x, y,
+              vx: Math.cos(a) * 0.55 * sc,
+              vy: Math.sin(a) * 0.55 * sc,
+              c: '#fde047',
+              life: 1,
+              decay: 0.013,
+              g: 0.016,
+              d: 0.962
+            });
+          }
+          const n = isBig ? 68 : 50;
+          for (let i = 0; i < n; i++) {
+            const a = (i / n) * Math.PI * 2;
+            const m = 0.65 + 0.45 * Math.abs(Math.cos(a * 4));
+            sparks.push({
+              x, y,
+              vx: Math.cos(a) * 1.25 * m * sc,
+              vy: Math.sin(a) * 1.25 * m * sc,
+              c: pal[i % 2],
+              life: 1,
+              decay: 0.009 + Math.random() * 0.005,
+              g: 0.018,
+              d: 0.96
+            });
+          }
+        } else {
+          highlightTag('chrysanthemum', `chrysanthemum(${Math.floor(x)}, ${Math.floor(y)})`);
+          const rings = isBig ? 4 : 3;
+          for (let r = 0; r < rings; r++) {
+            const n = 16 + r * 10;
+            const spd = (0.42 + r * 0.36) * sc;
+            for (let i = 0; i < n; i++) {
+              const a = (i / n) * Math.PI * 2 + r * 0.14;
+              sparks.push({
+                x, y,
+                vx: Math.cos(a) * (spd + (Math.random() - 0.5) * 0.08),
+                vy: Math.sin(a) * (spd + (Math.random() - 0.5) * 0.08),
+                c: pal[r % pal.length],
+                life: 1,
+                decay: 0.0085 + Math.random() * 0.006,
+                g: 0.019,
+                d: 0.958
+              });
+            }
+          }
+        }
+      }
+
+      // ============================================================
+      // 7. MAIN RENDER LOOP (STILL ON LOAD, MANUAL FIRST!)
+      // ============================================================
+      function loop() {
+        frame++;
+        ctx.fillStyle = '#020308';
+        ctx.fillRect(0, 0, VW, VH);
+
+        // Stars
+        for (const s of stars) {
+          if (Math.sin(frame * s.s + s.p) > -0.3) {
+            ctx.fillStyle = s.c;
+            ctx.fillRect(s.x, s.y, 1, 1);
+          }
+        }
+
+        // Flashes
+        for (let i = flashes.length - 1; i >= 0; i--) {
+          const f = flashes[i];
+          ctx.globalAlpha = f.a;
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(Math.floor(f.x - f.r), Math.floor(f.y), 1, 1);
+          ctx.fillRect(Math.floor(f.x + f.r), Math.floor(f.y), 1, 1);
+          ctx.fillRect(Math.floor(f.x), Math.floor(f.y - f.r), 1, 1);
+          ctx.fillRect(Math.floor(f.x), Math.floor(f.y + f.r), 1, 1);
+          ctx.globalAlpha = 1;
+          f.r += 1.7;
+          f.a -= 0.16;
+          if (f.a <= 0) flashes.splice(i, 1);
+        }
+
+        // Rockets with retro ASCII trail markers
+        for (let i = rockets.length - 1; i >= 0; i--) {
+          const r = rockets[i];
+          r.trail.push({ x: r.x, y: r.y, ch: FUSE[Math.floor(Math.random() * FUSE.length)] });
+          if (r.trail.length > 6) r.trail.shift();
+
+          r.x += r.vx;
+          r.y += r.vy;
+
+          for (let t = 0; t < r.trail.length; t++) {
+            ctx.globalAlpha = ((t + 1) / r.trail.length) * 0.72;
+            ctx.fillStyle = t % 2 === 0 ? '#fde047' : '#f9a8d4';
+            ctx.fillRect(Math.floor(r.trail[t].x), Math.floor(r.trail[t].y), 1, 1);
+          }
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(Math.floor(r.x), Math.floor(r.y), 1, 2);
+
+          if (r.y <= r.ty) {
+            explode(r.x, r.y, r.shape, r.palette, r.isBig);
+            rockets.splice(i, 1);
+          }
+        }
+
+        // Regular firework sparks
+        for (let i = sparks.length - 1; i >= 0; i--) {
+          const p = sparks[i];
+          p.vx *= p.d;
+          p.vy *= p.d;
+          p.vy += p.g;
+          p.x += p.vx;
+          p.y += p.vy;
+          p.life -= p.decay;
+
+          if (p.life <= 0.05 || p.y > horizonY) {
+            sparks.splice(i, 1);
+            continue;
+          }
+          if (p.life < 0.35 && Math.random() > 0.65) continue;
+          ctx.globalAlpha = p.life;
+          ctx.fillStyle = p.c;
+          ctx.fillRect(Math.floor(p.x), Math.floor(p.y), 1, 1);
+        }
+        ctx.globalAlpha = 1;
+
+        // Text burst pixel particles (burst -> lock into glyphs -> hold -> drift down)
+        for (let i = textParticles.length - 1; i >= 0; i--) {
+          const p = textParticles[i];
+          if (p.phase === 'ease') {
+            p.x += (p.tx - p.x) * 0.14;
+            p.y += (p.ty - p.y) * 0.14;
+            if (Math.hypot(p.tx - p.x, p.ty - p.y) < 0.65) {
+              p.x = p.tx;
+              p.y = p.ty;
+              p.phase = 'hold';
+            }
+          } else if (p.phase === 'hold') {
+            p.hold--;
+            if (p.hold <= 0) {
+              p.phase = 'fall';
+              p.vx = (Math.random() - 0.5) * 0.25;
+              p.vy = -0.05 + Math.random() * 0.15;
+            }
+          } else {
+            p.vy += 0.012;
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life -= p.decay;
+          }
+
+          if (p.life <= 0.05 || p.y > horizonY) {
+            textParticles.splice(i, 1);
+            continue;
+          }
+
+          const twinkleAlpha = p.phase === 'hold'
+            ? (0.78 + 0.22 * Math.sin(frame * 0.18 + p.twinkle))
+            : p.life;
+          ctx.globalAlpha = twinkleAlpha;
+          ctx.fillStyle = p.c;
+          ctx.fillRect(Math.round(p.x), Math.round(p.y), 1, 1);
+        }
+        ctx.globalAlpha = 1;
+
+        // City & Bridge dot-matrix
+        for (const d of cityDots) {
+          ctx.globalAlpha = d.a;
+          ctx.fillStyle = d.c;
+          ctx.fillRect(d.x, d.y, 1, 1);
+        }
+        ctx.globalAlpha = 1;
+        for (const b of bridgeDots) {
+          ctx.fillStyle = b.c;
+          ctx.fillRect(b.x, b.y, 1, 1);
+        }
+
+        // Water reflection shimmer
+        ctx.fillStyle = '#030612';
+        ctx.fillRect(0, horizonY, VW, VH - horizonY);
+        ctx.fillStyle = 'rgba(147, 197, 253, 0.18)';
+        ctx.fillRect(0, horizonY, VW, 1);
+
+        // Faint shimmer ripples even when idle
+        for (let i = 0; i < 6; i++) {
+          const rx = Math.floor(((i * 37 + frame * 0.18) % VW));
+          const ry = horizonY + 3 + (i % 5) * 4;
+          if (ry < VH) {
+            ctx.globalAlpha = 0.08;
+            ctx.fillStyle = '#93c5fd';
+            ctx.fillRect(rx, ry, 5, 1);
+          }
+        }
+
+        for (let i = 0; i < sparks.length; i += 3) {
+          const p = sparks[i];
+          const ry = horizonY + Math.floor((horizonY - p.y) * 0.3);
+          if (ry > horizonY && ry < VH) {
+            ctx.globalAlpha = p.life * 0.25;
+            ctx.fillStyle = p.c;
+            ctx.fillRect(Math.floor(p.x), ry, 1, 1);
+          }
+        }
+        for (let i = 0; i < textParticles.length; i += 6) {
+          const p = textParticles[i];
+          const ry = horizonY + Math.floor((horizonY - p.y) * 0.24);
+          if (ry > horizonY && ry < VH) {
+            ctx.globalAlpha = p.life * 0.16;
+            ctx.fillStyle = p.c;
+            ctx.fillRect(Math.floor(p.x), ry, 1, 1);
+          }
+        }
+        ctx.globalAlpha = 1;
+
+        // Auto-fire ONLY when user explicitly turns it ON
+        if (autoEnabled) {
+          autoTimer--;
+          if (autoTimer <= 0) {
+            autoTimer = 80 + Math.floor(Math.random() * 55);
+            launch(
+              VW * (0.2 + Math.random() * 0.6),
+              VH * (0.22 + Math.random() * 0.25),
+              null,
+              Math.random() > 0.7
+            );
+          }
+        }
+
+        requestAnimationFrame(loop);
+      }
+
+      // ============================================================
+      // 8. UI EVENTS
+      // ============================================================
+      canvas.addEventListener('pointerdown', (e) => {
+        ensureAudio();
+        hideHint();
+        const rect = canvas.getBoundingClientRect();
+        const vx = ((e.clientX - rect.left) / rect.width) * VW;
+        const vy = ((e.clientY - rect.top) / rect.height) * VH;
+        launch(vx, vy, selectedShape === 'text' ? 'text' : null, true);
+      });
+
+      shapeBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          setShape(btn.dataset.shape);
+        });
+      });
+
+      fireTextBtn.addEventListener('click', () => {
+        ensureAudio();
+        hideHint();
+        launch(VW * 0.5, horizonY * 0.42, 'text', true);
+      });
+
+      salvoBtn.addEventListener('click', () => {
+        ensureAudio();
+        hideHint();
+        const count = 4 + Math.floor(Math.random() * 2);
+        const shapes = ['chrysanthemum', 'heart', 'flower', 'heart', 'chrysanthemum'];
+        for (let i = 0; i < count; i++) {
+          setTimeout(() => {
+            launch(
+              VW * (0.18 + (i / (count - 1 || 1)) * 0.64) + (Math.random() - 0.5) * 10,
+              horizonY * (0.26 + Math.random() * 0.28),
+              shapes[i % shapes.length],
+              Math.random() > 0.4
+            );
+          }, i * 190);
+        }
+      });
+
+      autoBtn.addEventListener('click', () => {
+        autoEnabled = !autoEnabled;
+        updateAutoUI();
+        if (autoEnabled) {
+          ensureAudio();
+          hideHint();
+          statusBadge.textContent = 'mode: auto';
+          autoTimer = 10;
+        } else {
+          highlightTag('idle_manual', 'mode: manual');
+        }
+      });
+
+      soundBtn.addEventListener('click', () => {
+        cfg.soundOn = !cfg.soundOn;
+        if (cfg.soundOn) ensureAudio();
+        saveCfg();
+        updateSoundUI();
+      });
+
+      function setFullscreen(val) {
+        isFullscreen = val;
+        if (isFullscreen) {
+          skySection.style.height = '100%';
+          editorSection.style.height = '0%';
+          editorSection.style.borderTopWidth = '0px';
+          exitFullBtn.classList.remove('hidden');
+        } else {
+          skySection.style.height = '58%';
+          editorSection.style.height = '42%';
+          editorSection.style.borderTopWidth = '1px';
+          exitFullBtn.classList.add('hidden');
+        }
+        setTimeout(initScene, 320);
+      }
+
+      fullBtn.addEventListener('click', () => setFullscreen(true));
+      exitFullBtn.addEventListener('click', () => setFullscreen(false));
+
+      function openEditModal() {
+        mainTextInput.value = cfg.mainText;
+        subTextInput.value = cfg.subText;
+        editModal.classList.remove('hidden');
+        editModal.classList.add('flex');
+      }
+
+      function closeEditModal() {
+        editModal.classList.add('hidden');
+        editModal.classList.remove('flex');
+      }
+
+      editTextBtn.addEventListener('click', openEditModal);
+      closeModalBtn.addEventListener('click', closeEditModal);
+      editModal.addEventListener('click', (e) => { if (e.target === editModal) closeEditModal(); });
+
+      resetTextBtn.addEventListener('click', () => {
+        mainTextInput.value = DEFAULT_CFG.mainText;
+        subTextInput.value = DEFAULT_CFG.subText;
+      });
+
+      saveAndFireBtn.addEventListener('click', () => {
+        cfg.mainText = mainTextInput.value.trim() || DEFAULT_CFG.mainText;
+        cfg.subText = subTextInput.value.trim();
+        saveCfg();
+        closeEditModal();
+        ensureAudio();
+        hideHint();
+        launch(VW * 0.5, horizonY * 0.42, 'text', true);
+      });
+
+      window.addEventListener('resize', initScene);
+      window.addEventListener('orientationchange', () => setTimeout(initScene, 150));
+
+      window.addEventListener('load', () => {
+        updateSoundUI();
+        updateAutoUI();
+        highlightTag('idle_manual', 'mode: manual');
+        initScene();
+        loop();
+      });
+    })();
+  </script>
+</body>
+</html>
+```
